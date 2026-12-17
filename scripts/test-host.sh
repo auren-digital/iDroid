@@ -421,12 +421,28 @@ fi
 if [ "$TARGET" = local ]; then
   rm -rf "$OBJ"
   . scripts/device.sh
-  chmod_host_tests
+  # Local mode intentionally builds a host-runnable subset without the Android NDK.
+  # Run every test that was actually built and report the rest as skipped; never
+  # chmod or execute missing Android-target/prebuilt binaries.
   for t in $HOST_TESTS; do
-    "build/host/$t"
+    if [ -x "build/host/$t" ]; then
+      "build/host/$t"
+    else
+      echo "SKIP $t (not available in local host mode)"
+    fi
   done
-  build/host/workqtest
-  exec build/host/locktest
+  if [ -x build/host/workqtest ]; then
+    build/host/workqtest
+  else
+    echo "ERROR workqtest was not built in local host mode" >&2
+    exit 1
+  fi
+  if [ -x build/host/locktest ]; then
+    exec build/host/locktest
+  else
+    echo "SKIP locktest (requires the Android NDK build or a prebuilt binary)"
+  fi
+  exit 0
 fi
 push_host_tests
 for t in $HOST_TESTS locktest; do
