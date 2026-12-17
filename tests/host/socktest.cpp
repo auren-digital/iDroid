@@ -1896,6 +1896,38 @@ int main() {
             memcmp(out_ips + 4, &sa4_2.sin_addr, 4) == 0);
     }
 
+    // A connected dnsproxyd that closes before the complete record terminator is a
+    // truncated response, not a successful empty/partial lookup.
+    int broken_pair[2] = {-1, -1};
+    bool truncated_rejected = false;
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, broken_pair) == 0) {
+      pid_t broken_srv = fork();
+      if (broken_srv == 0) {
+        close(broken_pair[0]);
+        char qbuf[320];
+        (void)recv(broken_pair[1], qbuf, sizeof qbuf, 0);
+        uint8_t partial_reply[8] = {'2', '2', '2', 0};
+        uint32_t present = htonl(1);
+        memcpy(partial_reply + 4, &present, sizeof present);
+        (void)send(broken_pair[1], partial_reply, sizeof partial_reply, MSG_NOSIGNAL);
+        close(broken_pair[1]);
+        _exit(0);
+      }
+      close(broken_pair[1]);
+      if (broken_srv > 0) {
+        uint8_t partial_ips[8] = {};
+        size_t partial_bytes = 4;
+        truncated_rejected = !trap::query_dnsproxyd_stream(
+            broken_pair[0], "truncated.example", 17, partial_ips, sizeof partial_ips, &partial_bytes) &&
+            partial_bytes == 4;
+        int broken_status = 0;
+        waitpid(broken_srv, &broken_status, 0);
+      }
+      close(broken_pair[0]);
+    }
+    check("dnsproxyd parser rejects truncated replies without exposing partial results",
+          truncated_rejected);
+
     // Verify global IPv6 reachability probe never masks EBADF, ENOTSOCK, or EAFNOSUPPORT.
     memset(gmem + kAddr, 0, 28);
     gmem[kAddr] = 28;
