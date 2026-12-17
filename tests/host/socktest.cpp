@@ -140,6 +140,7 @@ Sys dns4(const uint64_t* a);
 Sys resolve4(const uint64_t* a);
 bool query_dnsproxyd_stream(int fd, const char* name, size_t name_len, uint8_t* stage,
                             size_t stage_cap, size_t* out_len);
+uint32_t dns_scope_id(const char* zone);
 int net_lo_closing(int fd);
 void net_lo_closed(int port);
 uint32_t net_ipv4_source() { return route_addr; }
@@ -1810,6 +1811,13 @@ int main() {
     unlink(dns_file.c_str());
     rmdir(root_dir.c_str());
     rmdir(home_dir.c_str());
+
+    // Android's IPv6 DNS handoff uses decimal interface scopes; names still work too.
+    check("IPv6 DNS scope accepts positive decimal interface index", trap::dns_scope_id("17") == 17);
+    check("IPv6 DNS scope rejects zero", trap::dns_scope_id("0") == 0);
+    check("IPv6 DNS scope rejects integer overflow", trap::dns_scope_id("999999999999999999999") == 0);
+    check("IPv6 DNS scope resolves interface names", trap::dns_scope_id("lo") == if_nametoindex("lo") &&
+          if_nametoindex("lo") != 0);
 
     // Verify resolve4 short-circuits numeric 127.0.0.1 and query_dnsproxyd_stream drains
     // fragmented ai_canonname CNAME payloads and interleaved AF_INET6 records cleanly.
