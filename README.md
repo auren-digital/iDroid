@@ -1,8 +1,8 @@
-<p align="center">
-  <img src="assets/idroid-logo.svg" alt="iDroid" width="96" height="96">
-</p>
+<h1 align="center">AOS — AUREN Operating System</h1>
 
-<h1 align="center">iDroid</h1>
+<p align="center">
+  An experimental, independently maintained fork based on <a href="https://github.com/tiann/iDroid">iDroid</a>.
+</p>
 
 <p align="center">
   Run unmodified iOS natively on Android, inside an ordinary app.<br>
@@ -11,13 +11,14 @@
 
 <p align="center">
   <a href="https://idroid.run/">Website</a> ·
-  <a href="https://github.com/tiann/iDroid/releases/latest">Download APK</a> ·
   <a href="https://youtube.com/shorts/Af5EwiU-crM">Demo Video</a> ·
   <a href="KNOWN-ISSUES.md">Known Issues</a> ·
   <a href="https://github.com/tiann/iDroid/discussions">Discussions</a>
 </p>
 
 ---
+
+> **AOS development status:** This is an experimental source-code fork, not a released or supported Android app. No official AOS APK or release is available yet. Device compatibility, complete Android packaging, signing, and release security checks are still pending. Do not install upstream iDroid APKs and treat them as AOS builds.
 
 iDroid runs an unmodified iOS system on Android — up to the Home Screen and apps — natively
 on your phone's arm64 CPU, inside an ordinary app, without root or flashing. There is no CPU
