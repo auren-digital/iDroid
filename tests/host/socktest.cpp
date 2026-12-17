@@ -1814,8 +1814,15 @@ int main() {
 
     // Android's IPv6 DNS handoff uses decimal interface scopes; names still work too.
     check("IPv6 DNS scope accepts positive decimal interface index", trap::dns_scope_id("17") == 17);
+    check("IPv6 DNS scope accepts decimal index with leading zeros", trap::dns_scope_id("00017") == 17);
+    check("IPv6 DNS scope accepts INT_MAX boundary", trap::dns_scope_id("2147483647") == INT_MAX);
     check("IPv6 DNS scope rejects zero", trap::dns_scope_id("0") == 0);
+    check("IPv6 DNS scope rejects empty and null zones",
+          trap::dns_scope_id("") == 0 && trap::dns_scope_id(nullptr) == 0);
+    check("IPv6 DNS scope rejects INT_MAX overflow",
+          trap::dns_scope_id("2147483648") == 0);
     check("IPv6 DNS scope rejects integer overflow", trap::dns_scope_id("999999999999999999999") == 0);
+    check("IPv6 DNS scope rejects unknown interface names", trap::dns_scope_id("aos-no-such-iface") == 0);
     check("IPv6 DNS scope resolves interface names", trap::dns_scope_id("lo") == if_nametoindex("lo") &&
           if_nametoindex("lo") != 0);
 
