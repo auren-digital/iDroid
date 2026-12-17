@@ -53,6 +53,24 @@ bool net_route_fd(int fd);
 bool net_lo_reconnect(int fd);
 bool net_ctl_fd(int fd);
 Sys net_ctl_write(int fd, const void* buf, size_t len);
+
+// Android may publish an IPv6 DNS server with a decimal interface scope (e.g. %17),
+// while if_nametoindex only accepts interface names. Reject zero and overflow.
+uint32_t dns_scope_id(const char* zone) {
+  if (!zone || !*zone) return 0;
+  uint64_t index = 0;
+  bool decimal = true;
+  for (const char* p = zone; *p; ++p) {
+    if (*p < '0' || *p > '9') {
+      decimal = false;
+      break;
+    }
+    index = index * 10 + static_cast<unsigned>(*p - '0');
+    if (index > INT_MAX) return 0;
+  }
+  if (decimal) return index > 0 ? static_cast<uint32_t>(index) : 0;
+  return if_nametoindex(zone);
+}
 namespace {
 using namespace idroid::gen;
 namespace d = idroid::darwin;
@@ -3679,7 +3697,7 @@ void resolve4_linux_dns(const char* name, size_t name_len, uint8_t* out, size_t 
     uint32_t scope = 0;
     if (char* pct = strchr(ip, '%')) {
       *pct = 0;
-      scope = if_nametoindex(pct + 1);
+      scope = dns_scope_id(pct + 1);
       if (!scope) return;
     }
     in6_addr v6{};
