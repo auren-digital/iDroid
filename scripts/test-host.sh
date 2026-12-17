@@ -89,11 +89,11 @@ have_prebuilt_tests() {
 }
 
 chmod_host_tests() {
-  set --
   for t in $HOST_TESTS locktest; do
-    set -- "$@" "build/host/$t"
+    if [ -f "build/host/$t" ]; then
+      chmod 755 "build/host/$t"
+    fi
   done
-  chmod 755 "$@"
 }
 
 push_host_tests() {
