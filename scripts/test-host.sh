@@ -209,7 +209,7 @@ if [ -x "$CXX" ]; then
 elif [ "$1" = build ] || [ "$TARGET" != local ]; then
   echo "test-host.sh: no NDK ($NDK)" >&2
   exit 1
-elif ! have_prebuilt_tests; then
+elif [ "$TARGET" != local ] && ! have_prebuilt_tests; then
   echo "test-host.sh: no NDK ($NDK) and no build/host binaries from another machine" >&2
   exit 1
 fi
