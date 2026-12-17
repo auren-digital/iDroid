@@ -4083,6 +4083,17 @@ bool query_dnsproxyd_stream(int fd, const char* name, size_t name_len, uint8_t* 
     }
     return true;
   };
+  auto send_exact = [&](const void* src, size_t want) -> bool {
+    const auto* p = static_cast<const uint8_t*>(src);
+    size_t sent = 0;
+    while (sent < want) {
+      ssize_t r = send(fd, p + sent, want - sent, MSG_NOSIGNAL);
+      if (r < 0 && errno == EINTR) continue;
+      if (r <= 0) return false;
+      sent += static_cast<size_t>(r);
+    }
+    return true;
+  };
   auto discard_exact = [&](size_t want) -> bool {
     uint8_t scratch[128];
     while (want > 0) {
@@ -4093,26 +4104,34 @@ bool query_dnsproxyd_stream(int fd, const char* name, size_t name_len, uint8_t* 
     return true;
   };
   char status[4];
-  if (send(fd, query, n, MSG_NOSIGNAL) != n || !recv_exact(status, 4) || memcmp(status, "222", 4) != 0)
+  if (!send_exact(query, static_cast<size_t>(n)) || !recv_exact(status, 4) ||
+      memcmp(status, "222", 4) != 0)
     return false;
+  const size_t initial_len = *out_len;
+  auto malformed = [&] {
+    *out_len = initial_len;
+    return false;
+  };
   uint32_t present = 0;
-  while (recv_exact(&present, sizeof present) && present) {
+  if (!recv_exact(&present, sizeof present)) return malformed();
+  while (present) {
     uint32_t header[5] = {};
-    if (!recv_exact(header, sizeof header)) break;
+    if (!recv_exact(header, sizeof header)) return malformed();
     uint32_t addr_len = ntohl(header[4]);
-    if (addr_len > 1024) break;
+    if (addr_len > 1024) return malformed();
     sockaddr_storage sa{};
     size_t copy_n = std::min<size_t>(addr_len, sizeof sa);
-    if (copy_n && !recv_exact(&sa, copy_n)) break;
-    if (addr_len > copy_n && !discard_exact(addr_len - copy_n)) break;
+    if (copy_n && !recv_exact(&sa, copy_n)) return malformed();
+    if (addr_len > copy_n && !discard_exact(addr_len - copy_n)) return malformed();
     uint32_t canon_be = 0;
-    if (!recv_exact(&canon_be, sizeof canon_be)) break;
+    if (!recv_exact(&canon_be, sizeof canon_be)) return malformed();
     uint32_t canon_len = ntohl(canon_be);
-    if (canon_len > 1024 || (canon_len && !discard_exact(canon_len))) break;
+    if (canon_len > 1024 || (canon_len && !discard_exact(canon_len))) return malformed();
     if (addr_len >= sizeof(sockaddr_in) && sa.ss_family == AF_INET && *out_len + 4 <= stage_cap) {
       memcpy(stage + *out_len, &reinterpret_cast<const sockaddr_in*>(&sa)->sin_addr, 4);
       *out_len += 4;
     }
+    if (!recv_exact(&present, sizeof present)) return malformed();
   }
   return true;
 }
@@ -4160,11 +4179,15 @@ Sys resolve4(const uint64_t* a) {
   setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
   sockaddr_un server{AF_UNIX, "/dev/socket/dnsproxyd"};
   bool used_android_dns = false;
+  bool android_dns_ok = true;
   if (connect(fd, reinterpret_cast<sockaddr*>(&server), sizeof server) == 0) {
     used_android_dns = true;
-    query_dnsproxyd_stream(fd, name, a[5], stage, stage_cap, &out_len);
+    android_dns_ok = query_dnsproxyd_stream(fd, name, a[5], stage, stage_cap, &out_len);
   }
   close(fd);
+  // A connected resolver that sends a truncated or malformed stream is not a valid
+  // negative answer. Fail this lookup without falling back around Android Private DNS.
+  if (used_android_dns && !android_dns_ok) return Sys::fail(d::err(EIO));
   // Only an unreachable resolver socket falls back: a connected dnsproxyd that
   // answers nothing (a negative answer, or strict Private DNS refusing plain
   // queries) is Android's answer to respect, not a cue to retry over UDP.
